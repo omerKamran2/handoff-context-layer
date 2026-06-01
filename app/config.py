@@ -12,11 +12,20 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
+# --- Enrichment provider selection -------------------------------------------
+# Which LLM backend powers /v1/handoff enrichment: "groq" or "claude".
+# Defaults to groq for the testing phase (Claude is paused, not removed).
+ENRICHMENT_PROVIDER: str = os.getenv("ENRICHMENT_PROVIDER", "groq")
+
 # --- Anthropic / Claude ------------------------------------------------------
 ANTHROPIC_API_KEY: str | None = os.getenv("ANTHROPIC_API_KEY")
 
 # Model is pinned per CONTEXT.md. Kept as a constant so it is trivial to bump.
 CLAUDE_MODEL: str = os.getenv("CLAUDE_MODEL", "claude-sonnet-4-5")
+
+# --- Groq --------------------------------------------------------------------
+GROQ_API_KEY: str | None = os.getenv("GROQ_API_KEY")
+GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 
 # --- Freshdesk ---------------------------------------------------------------
 FRESHDESK_API_KEY: str | None = os.getenv("FRESHDESK_API_KEY")
