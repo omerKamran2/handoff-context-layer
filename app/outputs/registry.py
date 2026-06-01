@@ -26,12 +26,19 @@ def _build_freshdesk() -> HelpdeskOutput:
     return FreshdeskOutput()
 
 
+def _build_slack() -> HelpdeskOutput:
+    from app.outputs.slack import SlackOutput
+
+    return SlackOutput()
+
+
 # Map each supported target to a builder. Adapters are imported lazily inside the
 # builders so a missing SDK/config for one destination never blocks the others.
 # Unlisted targets (zendesk, slack, …) are accepted by the schema but raise
 # UnsupportedOutput here until their adapter is added — no route change needed.
 _BUILDERS: dict[TargetHelpdesk, Callable[[], HelpdeskOutput]] = {
     TargetHelpdesk.freshdesk: _build_freshdesk,
+    TargetHelpdesk.slack: _build_slack,
 }
 
 # Cache built adapters so we don't reconstruct on every request.
