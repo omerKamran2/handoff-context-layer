@@ -13,3 +13,5 @@ venv/
 
 # Local agent state
 .claude/
+
+CODE_WALKTHROUGH.md
