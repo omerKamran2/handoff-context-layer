@@ -6,8 +6,6 @@ Auth is HTTP Basic with the API key as username and any non-empty password.
 
 from __future__ import annotations
 
-import json
-
 import httpx
 
 from app import config
@@ -40,11 +38,39 @@ def _ticket_subject(req: HandoffRequest) -> str:
 
 def _ticket_description(req: HandoffRequest) -> str:
     """Public-facing ticket body: the raw transcript so the agent has full context."""
-    lines = ["Escalated conversation transcript:\n"]
+    lines = ["Escalated conversation transcript:<br><br>"]
     for m in req.messages:
         speaker = "Customer" if m.role.value == "user" else "Bot"
-        lines.append(f"[{m.timestamp}] {speaker}: {m.content}")
+        lines.append(f"[{m.timestamp}] <b>{speaker}:</b> {m.content}<br>")
     return "\n".join(lines)
+
+
+async def create_ticket_from_transcript(req: HandoffRequest) -> str:
+    """Create a Freshdesk ticket straight from the Botpress conversation transcript.
+
+    No AI enrichment — the ticket body is just the raw conversation. Returns the
+    created ticket id as a string.
+    """
+    base = _base_url()
+    auth = _auth()
+
+    ticket_payload: dict = {
+        "subject": _ticket_subject(req),
+        "description": _ticket_description(req),
+        "status": _STATUS_OPEN,
+        "priority": _URGENCY_TO_PRIORITY["medium"],
+        "source": _SOURCE_API,
+    }
+    # Freshdesk matches/creates a contact by email when provided, else needs a name.
+    if req.user.email:
+        ticket_payload["email"] = req.user.email
+    else:
+        ticket_payload["name"] = req.user.name or req.user.id
+
+    async with httpx.AsyncClient(auth=auth, timeout=15.0) as client:
+        resp = await client.post(f"{base}/tickets", json=ticket_payload)
+        resp.raise_for_status()
+        return str(resp.json()["id"])
 
 
 def _format_brief_note(brief: Brief) -> str:
