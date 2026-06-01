@@ -9,6 +9,7 @@ import time
 from fastapi import APIRouter, Header, HTTPException, status
 
 from app import config
+from app.enrichment.provider import get_provider
 from app.models.schemas import HandoffRequest, TargetHelpdesk
 from app.outputs import freshdesk
 
@@ -71,12 +72,22 @@ async def handoff(
 
     start = time.perf_counter()
 
-    # Create a Freshdesk ticket directly from the conversation transcript.
-    # (Claude enrichment is intentionally skipped for now.)
+    # 1. Enrich the conversation via the injected provider (groq by default).
+    provider = get_provider()
     try:
-        ticket_id = await freshdesk.create_ticket_from_transcript(payload)
+        brief = await provider.enrich(payload)
     except Exception as exc:  # noqa: BLE001 - surface a clean 502 to the caller
-        logger.exception("[handoff] Freshdesk ticket creation failed")
+        logger.exception("[handoff] enrichment failed (provider=%s)", provider.name)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Enrichment failed ({provider.name}): {exc}",
+        ) from exc
+
+    # 2. Create the ticket and attach the brief as a private internal note.
+    try:
+        ticket_id = await freshdesk.create_ticket_with_brief(payload, brief)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("[handoff] Freshdesk delivery failed")
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Freshdesk delivery failed: {exc}",
@@ -84,4 +95,8 @@ async def handoff(
 
     latency_ms = int((time.perf_counter() - start) * 1000)
 
-    return {"ticket_id": ticket_id, "latency_ms": latency_ms}
+    return {
+        "ticket_id": ticket_id,
+        "brief": brief.model_dump(mode="json"),
+        "latency_ms": latency_ms,
+    }
