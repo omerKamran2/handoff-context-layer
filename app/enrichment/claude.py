@@ -1,90 +1,48 @@
-"""Claude API enrichment: turn a conversation transcript into a structured brief."""
+"""Claude enrichment provider — Anthropic backend (paused during testing phase)."""
 
 from __future__ import annotations
-
-import json
 
 from anthropic import AsyncAnthropic
 
 from app import config
+from app.enrichment import prompt
 from app.models.schemas import Brief, HandoffRequest
 
-# Single shared async client. The SDK reads the key from config explicitly so we
-# fail loudly at call time if it is missing rather than at import time.
-_client = AsyncAnthropic(api_key=config.ANTHROPIC_API_KEY)
 
+class ClaudeProvider:
+    """EnrichmentProvider backed by Anthropic's Messages API."""
 
-SYSTEM_PROMPT = """You are an enrichment engine for a customer-support handoff system.
+    name = "claude"
 
-A chatbot has escalated a conversation to a human agent. Your job is to read the
-conversation transcript and produce a structured brief that lets the agent help
-the customer immediately, without making them repeat themselves.
+    def __init__(self) -> None:
+        # Client is built lazily so a missing key fails at call time with a clean
+        # error rather than crashing at startup (mirrors the Groq provider).
+        self._client: AsyncAnthropic | None = None
+        self._model = config.CLAUDE_MODEL
 
-Return ONLY a single JSON object (no markdown, no prose) with exactly these keys:
+    def _get_client(self) -> AsyncAnthropic:
+        if self._client is None:
+            if not config.ANTHROPIC_API_KEY:
+                raise RuntimeError("ANTHROPIC_API_KEY is not configured")
+            self._client = AsyncAnthropic(api_key=config.ANTHROPIC_API_KEY)
+        return self._client
 
-- "summary": a 3-sentence plain-english description of the issue.
-- "sentiment": one of "frustrated", "neutral", "positive".
-- "sentiment_score": a float from -1.0 (very negative) to 1.0 (very positive).
-- "intent_category": one of "billing", "technical", "refund", "general".
-- "bot_attempted": an array of short snake_case labels for actions the bot tried
-  (e.g. ["faq_lookup", "invoice_search"]). Empty array if none are evident.
-- "suggested_action": one concise next step the human agent should take.
-- "urgency": one of "low", "medium", "high".
+    async def enrich(self, req: HandoffRequest) -> Brief:
+        transcript = prompt.build_transcript(req)
 
-Base every field strictly on the transcript and provided metadata."""
+        response = await self._get_client().messages.create(
+            model=self._model,
+            max_tokens=1024,
+            system=[
+                {
+                    "type": "text",
+                    "text": prompt.SYSTEM_PROMPT,
+                    # Cache the static system prompt across requests.
+                    "cache_control": {"type": "ephemeral"},
+                }
+            ],
+            messages=[{"role": "user", "content": transcript}],
+        )
 
-
-def _build_transcript(req: HandoffRequest) -> str:
-    """Render the request into a compact, model-friendly transcript."""
-    lines = [
-        f"Session ID: {req.session_id}",
-        f"Source platform: {req.source_platform.value}",
-        f"Escalation reason: {req.escalation_reason.value}",
-    ]
-    if req.user.name:
-        lines.append(f"Customer name: {req.user.name}")
-    if req.metadata:
-        lines.append(f"Metadata: {json.dumps(req.metadata)}")
-
-    lines.append("\nConversation:")
-    for m in req.messages:
-        speaker = "Customer" if m.role.value == "user" else "Bot"
-        lines.append(f"[{m.timestamp}] {speaker}: {m.content}")
-
-    return "\n".join(lines)
-
-
-async def enrich(req: HandoffRequest) -> Brief:
-    """Call Claude and parse the response into a validated Brief."""
-    transcript = _build_transcript(req)
-
-    response = await _client.messages.create(
-        model=config.CLAUDE_MODEL,
-        max_tokens=1024,
-        system=[
-            {
-                "type": "text",
-                "text": SYSTEM_PROMPT,
-                # Cache the static system prompt across requests.
-                "cache_control": {"type": "ephemeral"},
-            }
-        ],
-        messages=[{"role": "user", "content": transcript}],
-    )
-
-    raw = response.content[0].text.strip()
-    data = _extract_json(raw)
-    # Pydantic validates enums/ranges and raises clearly on a malformed brief.
-    return Brief.model_validate(data)
-
-
-def _extract_json(text: str) -> dict:
-    """Best-effort extraction of the JSON object from the model's reply."""
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        start = text.find("{")
-        end = text.rfind("}")
-        if start != -1 and end != -1 and end > start:
-            return json.loads(text[start : end + 1])
-        raise
+        raw = response.content[0].text
+        return prompt.parse_brief(raw)
