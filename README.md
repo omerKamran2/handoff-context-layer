@@ -98,6 +98,11 @@ Example response:
 
 ```json
 {
+  "delivery": {
+    "system": "freshdesk",
+    "external_id": "1042",
+    "url": "https://yourcompany.freshdesk.com/a/tickets/1042"
+  },
   "ticket_id": "1042",
   "brief": {
     "summary": "...",
@@ -111,6 +116,10 @@ Example response:
   "latency_ms": 620
 }
 ```
+
+> `delivery` is the neutral output result (works for any destination, not just
+> ticket-based ones). `ticket_id` is a backward-compatible alias of
+> `delivery.external_id` kept for existing callers.
 
 ## Project structure
 

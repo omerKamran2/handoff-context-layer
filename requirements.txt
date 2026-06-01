@@ -1,5 +1,7 @@
 fastapi>=0.110
 uvicorn[standard]>=0.29
+# Production process manager used by the systemd service (see CONTEXT.md §10).
+gunicorn>=22.0
 pydantic[email]>=2.6
 anthropic>=0.40
 groq>=0.11

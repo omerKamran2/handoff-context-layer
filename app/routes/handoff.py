@@ -1,4 +1,4 @@
-"""POST /v1/handoff — intercept a chatbot handoff, enrich it, deliver to Freshdesk."""
+"""POST /v1/handoff — intercept a chatbot handoff, enrich it, deliver to a helpdesk."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from fastapi import APIRouter, Header, HTTPException, status
 
 from app import config
 from app.enrichment.provider import get_provider
-from app.models.schemas import HandoffRequest, HandoffResponse, TargetHelpdesk
-from app.outputs import freshdesk
+from app.models.schemas import HandoffRequest, HandoffResponse
+from app.outputs.registry import UnsupportedOutput, get_output
 
 router = APIRouter(prefix="/v1", tags=["handoff"])
 
@@ -36,16 +36,15 @@ async def handoff(
 ) -> HandoffResponse:
     _require_api_key(x_api_key)
 
-    # MVP supports Freshdesk only. Other targets are accepted by the schema but
-    # explicitly out of scope until their output adapters exist.
-    if payload.target_helpdesk != TargetHelpdesk.freshdesk:
+    # Resolve the output destination from the payload. Targets without an adapter
+    # yet are accepted by the schema but rejected here with a clear 422.
+    try:
+        output = get_output(payload.target_helpdesk)
+    except UnsupportedOutput as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=(
-                f"target_helpdesk '{payload.target_helpdesk.value}' is not yet "
-                "supported. MVP supports 'freshdesk' only."
-            ),
-        )
+            detail=str(exc),
+        ) from exc
 
     start = time.perf_counter()
 
@@ -60,16 +59,16 @@ async def handoff(
             detail=f"Enrichment failed ({provider.name}): {exc}",
         ) from exc
 
-    # 2. Create the ticket and attach the brief as a private internal note.
+    # 2. Deliver the enriched handoff to the selected output destination.
     try:
-        ticket_id = await freshdesk.create_ticket_with_brief(payload, brief)
+        delivery = await output.deliver(payload, brief)
     except Exception as exc:  # noqa: BLE001
-        logger.exception("[handoff] Freshdesk delivery failed")
+        logger.exception("[handoff] delivery failed (output=%s)", output.name)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Freshdesk delivery failed: {exc}",
+            detail=f"Delivery failed ({output.name}): {exc}",
         ) from exc
 
     latency_ms = int((time.perf_counter() - start) * 1000)
 
-    return HandoffResponse(ticket_id=ticket_id, brief=brief, latency_ms=latency_ms)
+    return HandoffResponse(delivery=delivery, brief=brief, latency_ms=latency_ms)

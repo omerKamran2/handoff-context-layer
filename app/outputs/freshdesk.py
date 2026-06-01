@@ -9,7 +9,7 @@ from __future__ import annotations
 import httpx
 
 from app import config
-from app.models.schemas import Brief, HandoffRequest
+from app.models.schemas import Brief, DeliveryResult, HandoffRequest
 
 # Freshdesk status/priority codes.
 _STATUS_OPEN = 2
@@ -60,37 +60,42 @@ def _format_brief_note(brief: Brief) -> str:
     )
 
 
-async def create_ticket_with_brief(req: HandoffRequest, brief: Brief) -> str:
-    """Create a Freshdesk ticket and attach the brief as a private note.
+class FreshdeskOutput:
+    """HelpdeskOutput that creates a Freshdesk ticket + private brief note."""
 
-    Returns the created ticket id as a string.
-    """
-    base = _base_url()
-    auth = _auth()
-    priority = _URGENCY_TO_PRIORITY.get(brief.urgency.value, 2)
+    name = "freshdesk"
 
-    ticket_payload: dict = {
-        "subject": _ticket_subject(req),
-        "description": _ticket_description(req),
-        "status": _STATUS_OPEN,
-        "priority": priority,
-        "source": _SOURCE_API,
-    }
-    # Freshdesk matches/creates a contact by email when provided, else needs a name.
-    if req.user.email:
-        ticket_payload["email"] = req.user.email
-    else:
-        ticket_payload["name"] = req.user.name or req.user.id
+    async def deliver(self, req: HandoffRequest, brief: Brief) -> DeliveryResult:
+        base = _base_url()
+        auth = _auth()
+        priority = _URGENCY_TO_PRIORITY.get(brief.urgency.value, 2)
 
-    async with httpx.AsyncClient(auth=auth, timeout=15.0) as client:
-        ticket_resp = await client.post(f"{base}/tickets", json=ticket_payload)
-        ticket_resp.raise_for_status()
-        ticket_id = ticket_resp.json()["id"]
+        ticket_payload: dict = {
+            "subject": _ticket_subject(req),
+            "description": _ticket_description(req),
+            "status": _STATUS_OPEN,
+            "priority": priority,
+            "source": _SOURCE_API,
+        }
+        # Freshdesk matches/creates a contact by email when provided, else by name.
+        if req.user.email:
+            ticket_payload["email"] = req.user.email
+        else:
+            ticket_payload["name"] = req.user.name or req.user.id
 
-        note_resp = await client.post(
-            f"{base}/tickets/{ticket_id}/notes",
-            json={"body": _format_brief_note(brief), "private": True},
+        async with httpx.AsyncClient(auth=auth, timeout=15.0) as client:
+            ticket_resp = await client.post(f"{base}/tickets", json=ticket_payload)
+            ticket_resp.raise_for_status()
+            ticket_id = ticket_resp.json()["id"]
+
+            note_resp = await client.post(
+                f"{base}/tickets/{ticket_id}/notes",
+                json={"body": _format_brief_note(brief), "private": True},
+            )
+            note_resp.raise_for_status()
+
+        return DeliveryResult(
+            system=self.name,
+            external_id=str(ticket_id),
+            url=f"https://{config.FRESHDESK_DOMAIN}/a/tickets/{ticket_id}",
         )
-        note_resp.raise_for_status()
-
-    return str(ticket_id)
