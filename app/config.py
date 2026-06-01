@@ -31,6 +31,10 @@ GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 FRESHDESK_API_KEY: str | None = os.getenv("FRESHDESK_API_KEY")
 FRESHDESK_DOMAIN: str | None = os.getenv("FRESHDESK_DOMAIN")
 
+# --- Slack -------------------------------------------------------------------
+# Incoming Webhook URL the customer configures once; we POST a Block Kit message.
+SLACK_WEBHOOK_URL: str | None = os.getenv("SLACK_WEBHOOK_URL")
+
 # --- Inbound auth ------------------------------------------------------------
 # Key callers must send in the x-api-key header to hit our API.
 INBOUND_API_KEY: str | None = os.getenv("INBOUND_API_KEY")
