@@ -45,34 +45,6 @@ def _ticket_description(req: HandoffRequest) -> str:
     return "\n".join(lines)
 
 
-async def create_ticket_from_transcript(req: HandoffRequest) -> str:
-    """Create a Freshdesk ticket straight from the Botpress conversation transcript.
-
-    No AI enrichment — the ticket body is just the raw conversation. Returns the
-    created ticket id as a string.
-    """
-    base = _base_url()
-    auth = _auth()
-
-    ticket_payload: dict = {
-        "subject": _ticket_subject(req),
-        "description": _ticket_description(req),
-        "status": _STATUS_OPEN,
-        "priority": _URGENCY_TO_PRIORITY["medium"],
-        "source": _SOURCE_API,
-    }
-    # Freshdesk matches/creates a contact by email when provided, else needs a name.
-    if req.user.email:
-        ticket_payload["email"] = req.user.email
-    else:
-        ticket_payload["name"] = req.user.name or req.user.id
-
-    async with httpx.AsyncClient(auth=auth, timeout=15.0) as client:
-        resp = await client.post(f"{base}/tickets", json=ticket_payload)
-        resp.raise_for_status()
-        return str(resp.json()["id"])
-
-
 def _format_brief_note(brief: Brief) -> str:
     """Render the brief as HTML for the private internal note."""
     bot_attempted = ", ".join(brief.bot_attempted) if brief.bot_attempted else "none"
