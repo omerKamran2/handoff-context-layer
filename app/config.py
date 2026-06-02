@@ -41,3 +41,14 @@ INBOUND_API_KEY: str | None = os.getenv("INBOUND_API_KEY")
 
 # --- Server ------------------------------------------------------------------
 PORT: int = int(os.getenv("PORT", "3000"))
+
+# --- Operational ------------------------------------------------------------
+# Log verbosity for the app's loggers (DEBUG, INFO, WARNING, ERROR).
+LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
+
+# When true, error responses include the underlying exception text (handy in dev).
+# Keep false in production so internal/SDK error details don't leak to callers.
+DEBUG_ERRORS: bool = os.getenv("DEBUG_ERRORS", "false").lower() in ("1", "true", "yes")
+
+# Max seconds to wait on the enrichment (LLM) call before giving up with a 504.
+ENRICHMENT_TIMEOUT_SECONDS: float = float(os.getenv("ENRICHMENT_TIMEOUT_SECONDS", "20"))
