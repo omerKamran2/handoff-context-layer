@@ -33,6 +33,8 @@ class ClaudeProvider:
         response = await self._get_client().messages.create(
             model=self._model,
             max_tokens=1024,
+            # Cap the call so a hung provider can't pin a worker indefinitely.
+            timeout=config.ENRICHMENT_TIMEOUT_SECONDS,
             system=[
                 {
                     "type": "text",

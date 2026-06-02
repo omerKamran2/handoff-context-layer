@@ -33,6 +33,8 @@ class GroqProvider:
         response = await self._get_client().chat.completions.create(
             model=self._model,
             max_tokens=1024,
+            # Cap the call so a hung provider can't pin a worker indefinitely.
+            timeout=config.ENRICHMENT_TIMEOUT_SECONDS,
             # Groq supports JSON mode, which makes parsing reliable.
             response_format={"type": "json_object"},
             messages=[
