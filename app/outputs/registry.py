@@ -32,6 +32,12 @@ def _build_slack() -> HelpdeskOutput:
     return SlackOutput()
 
 
+def _build_hubspot() -> HelpdeskOutput:
+    from app.outputs.hubspot import HubSpotOutput
+
+    return HubSpotOutput()
+
+
 # Map each supported target to a builder. Adapters are imported lazily inside the
 # builders so a missing SDK/config for one destination never blocks the others.
 # Unlisted targets (zendesk, slack, …) are accepted by the schema but raise
@@ -39,6 +45,7 @@ def _build_slack() -> HelpdeskOutput:
 _BUILDERS: dict[TargetHelpdesk, Callable[[], HelpdeskOutput]] = {
     TargetHelpdesk.freshdesk: _build_freshdesk,
     TargetHelpdesk.slack: _build_slack,
+    TargetHelpdesk.hubspot: _build_hubspot,
 }
 
 # Cache built adapters so we don't reconstruct on every request.
