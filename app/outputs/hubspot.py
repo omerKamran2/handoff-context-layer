@@ -22,9 +22,8 @@ logger = logging.getLogger("outputs.hubspot")
 
 # Default "open" pipeline stage for tickets created via API.
 _PIPELINE_STAGE = "1"
-# HUBSPOT_DEFINED association type ids.
+# HUBSPOT_DEFINED association type id for note -> ticket.
 _NOTE_TO_TICKET_TYPE_ID = 228
-_CONTACT_TO_TICKET_TYPE_ID = 16
 
 _URGENCY_TO_PRIORITY = {"low": "LOW", "medium": "MEDIUM", "high": "HIGH"}
 
@@ -136,19 +135,12 @@ class HubSpotOutput:
         self, client: httpx.AsyncClient, ticket_id: str, req: HandoffRequest
     ) -> None:
         contact_id = await self._find_or_create_contact(client, req)
-        # Associate contact → ticket (HUBSPOT_DEFINED type id 16).
-        url = Endpoints.CONTACT_TO_TICKET.format(
+        # Associate contact <-> ticket using HubSpot's default association, which
+        # needs no directional type id (the /default/ form picks the right one).
+        url = Endpoints.CONTACT_TO_TICKET_DEFAULT.format(
             contact_id=contact_id, ticket_id=ticket_id
         )
-        resp = await client.put(
-            url,
-            json=[
-                {
-                    "associationCategory": "HUBSPOT_DEFINED",
-                    "associationTypeId": _CONTACT_TO_TICKET_TYPE_ID,
-                }
-            ],
-        )
+        resp = await client.put(url)
         resp.raise_for_status()
 
     async def _find_or_create_contact(

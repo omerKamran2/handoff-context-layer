@@ -24,9 +24,11 @@ class HubSpot:
     CONTACTS = f"{BASE}/crm/v3/objects/contacts"
     CONTACTS_SEARCH = f"{BASE}/crm/v3/objects/contacts/search"
 
-    # v4 association; fill with .format(contact_id=..., ticket_id=...)
-    CONTACT_TO_TICKET = (
-        f"{BASE}/crm/v4/objects/contacts/{{contact_id}}/associations/tickets/{{ticket_id}}"
+    # v4 default association; fill with .format(contact_id=..., ticket_id=...).
+    # The /default/ form creates HubSpot's standard contact<->ticket link without
+    # needing a directional associationTypeId (avoids 400s from wrong type ids).
+    CONTACT_TO_TICKET_DEFAULT = (
+        f"{BASE}/crm/v4/objects/contact/{{contact_id}}/associations/default/ticket/{{ticket_id}}"
     )
 
 
