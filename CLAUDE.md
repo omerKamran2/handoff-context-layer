@@ -70,11 +70,18 @@ Shape of the pattern (both seams share it):
 - `outputs/registry.py` — `get_output(target_helpdesk)` factory; maps the request's
   `TargetHelpdesk` to an adapter via the `_BUILDERS` table, caches built adapters,
   and raises `UnsupportedOutput` for targets without an adapter yet.
+- `outputs/endpoints.py` — **the single source of truth for external API URLs.**
+  One class per provider (`HubSpot`, `Freshdesk`, …). Static URLs are full
+  constants; config-derived URLs are split into a path base + relative templates
+  the adapter fills with `.format(...)`. Adapters must **not** hardcode URLs inline.
+  Exception: a per-customer secret endpoint (e.g. Slack's `SLACK_WEBHOOK_URL`) lives
+  in `config.py`, not here.
 
 **Add a helpdesk:** implement `HelpdeskOutput` in a new `outputs/<name>.py`, return
-a `DeliveryResult`, and add one line to `_BUILDERS` in `registry.py`. **No route
-change.** Add the value to the `TargetHelpdesk` enum if it isn't there, plus any
-keys to `config.py` + `.env.example`.
+a `DeliveryResult`, and add one line to `_BUILDERS` in `registry.py`. Put its API
+URLs in `outputs/endpoints.py` (not inline). **No route change.** Add the value to
+the `TargetHelpdesk` enum if it isn't there, plus any keys to `config.py` +
+`.env.example`.
 
 > **Key difference between the two seams:** enrichment is one global choice (env
 > var, singleton); output is chosen **per request** from `payload.target_helpdesk`,
