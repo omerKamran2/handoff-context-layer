@@ -10,6 +10,7 @@ import httpx
 
 from app import config
 from app.models.schemas import Brief, DeliveryResult, HandoffRequest
+from app.outputs.endpoints import Freshdesk as Endpoints
 
 # Freshdesk status/priority codes.
 _STATUS_OPEN = 2
@@ -22,7 +23,7 @@ def _base_url() -> str:
     domain = config.FRESHDESK_DOMAIN
     if not domain:
         raise RuntimeError("FRESHDESK_DOMAIN is not configured")
-    return f"https://{domain}/api/v2"
+    return f"https://{domain}{Endpoints.PATH_BASE}"
 
 
 def _auth() -> tuple[str, str]:
@@ -84,12 +85,14 @@ class FreshdeskOutput:
             ticket_payload["name"] = req.user.name or req.user.id
 
         async with httpx.AsyncClient(auth=auth, timeout=15.0) as client:
-            ticket_resp = await client.post(f"{base}/tickets", json=ticket_payload)
+            ticket_resp = await client.post(
+                f"{base}{Endpoints.TICKETS}", json=ticket_payload
+            )
             ticket_resp.raise_for_status()
             ticket_id = ticket_resp.json()["id"]
 
             note_resp = await client.post(
-                f"{base}/tickets/{ticket_id}/notes",
+                f"{base}{Endpoints.TICKET_NOTES.format(ticket_id=ticket_id)}",
                 json={"body": _format_brief_note(brief), "private": True},
             )
             note_resp.raise_for_status()
@@ -97,5 +100,7 @@ class FreshdeskOutput:
         return DeliveryResult(
             system=self.name,
             external_id=str(ticket_id),
-            url=f"https://{config.FRESHDESK_DOMAIN}/a/tickets/{ticket_id}",
+            url=Endpoints.AGENT_TICKET_URL.format(
+                domain=config.FRESHDESK_DOMAIN, ticket_id=ticket_id
+            ),
         )
