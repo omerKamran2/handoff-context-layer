@@ -31,6 +31,10 @@ GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 FRESHDESK_API_KEY: str | None = os.getenv("FRESHDESK_API_KEY")
 FRESHDESK_DOMAIN: str | None = os.getenv("FRESHDESK_DOMAIN")
 
+# --- HubSpot -----------------------------------------------------------------
+# Private-app access token (Bearer) for the HubSpot CRM API.
+HUBSPOT_ACCESS_TOKEN: str | None = os.getenv("HUBSPOT_ACCESS_TOKEN")
+
 # --- Slack -------------------------------------------------------------------
 # Incoming Webhook URL the customer configures once; we POST a Block Kit message.
 SLACK_WEBHOOK_URL: str | None = os.getenv("SLACK_WEBHOOK_URL")
